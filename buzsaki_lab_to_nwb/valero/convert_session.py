@@ -2,12 +2,16 @@
 
 from pathlib import Path
 
-from neuroconv.tools.nwb_helpers import configure_and_write_nwbfile, get_default_backend_configuration
+from neuroconv.tools.nwb_helpers import (
+    configure_and_write_nwbfile,
+    get_default_backend_configuration,
+)
 from neuroconv.utils import load_dict_from_file
 
 from buzsaki_lab_to_nwb.utils.iterators import set_streaming_chunks
 from buzsaki_lab_to_nwb.valero.converter import ValeroNWBConverter
 from buzsaki_lab_to_nwb.valero.valeroherd import add_external_resources
+from buzsaki_lab_to_nwb.valero.valeroutils import find_signals_folder
 from buzsaki_lab_to_nwb.valero.value_meanings import add_value_meanings
 
 FOLDER_INTERFACES = [
@@ -33,20 +37,31 @@ def session_to_nwbfile(
     write_electrical_series: bool = True,
     write_lfp: bool = True,
     signals_folder_path=None,
+    signals_root_path=None,
+    nwbfile_path=None,
+    require_signals: bool = False,
     verbose: bool = False,
 ) -> Path:
     """Convert a session folder of the Globus share (ValeroM/unindexedSubjets/<mouse>/<session>).
 
     `signals_folder_path` is a folder with <session>.lfp and <session>.dat from the 2023 source copy (Google Drive,
     ValeroM/<mouse>/<session>), used for the LFP and wide-band signal when the session folder lacks them; everything
-    else comes from the session folder. With `write_electrical_series=False` the wide-band signal is left out and the
-    file is named `<session>_no_raw_data`.
+    else comes from the session folder. `signals_root_path` is the root of such a copy instead: the session's folder
+    is looked up in it by name (see `find_signals_folder`).
+
+    The file is `nwbfile_path`, or by default `<output_dir_path>/<session>.nwb`, named `<session>_no_raw_data.nwb`
+    when `write_electrical_series=False` leaves out the wide-band signal. With `require_signals`, the conversion
+    stops when the .lfp or .dat of a signal that is to be written is found in neither folder.
     """
     session_dir_path = Path(session_dir_path)
     output_dir_path = Path(output_dir_path) / ("nwb_stub" if stub_test else "")
-    output_dir_path.mkdir(parents=True, exist_ok=True)
     session_id = session_dir_path.name
-    nwbfile_path = output_dir_path / f"{session_id}{'' if write_electrical_series else '_no_raw_data'}.nwb"
+    if nwbfile_path is None:
+        nwbfile_path = output_dir_path / f"{session_id}{'' if write_electrical_series else '_no_raw_data'}.nwb"
+    nwbfile_path = Path(nwbfile_path)
+    nwbfile_path.parent.mkdir(parents=True, exist_ok=True)
+    if signals_folder_path is None and signals_root_path is not None:
+        signals_folder_path = find_signals_folder(signals_root_path, session_id)
 
     source_data = {name: dict(folder_path=str(session_dir_path)) for name in FOLDER_INTERFACES}
     if signals_folder_path is not None:
@@ -54,7 +69,9 @@ def session_to_nwbfile(
     converter = ValeroNWBConverter(source_data=source_data, session_folder_path=str(session_dir_path), verbose=verbose)
     metadata = converter.get_metadata()
     conversion_options = {name: dict(stub_test=stub_test) for name in FOLDER_INTERFACES}
-    conversion_options["Ecephys"].update(write_raw=write_electrical_series, write_lfp=write_lfp)
+    conversion_options["Ecephys"].update(
+        write_raw=write_electrical_series, write_lfp=write_lfp, require_signals=require_signals
+    )
     conversion_options["Video"].update(nwbfile_path=str(nwbfile_path))
 
     nwbfile = converter.create_nwbfile(metadata=metadata, conversion_options=conversion_options)
@@ -84,6 +101,13 @@ if __name__ == "__main__":
         type=Path,
         help="folder with <session>.lfp / <session>.dat from the 2023 source copy, for sessions that lack them",
     )
+    parser.add_argument(
+        "--signals-root",
+        type=Path,
+        help="root of the 2023 source copy (<mouse>/<session>, or flat), searched for the session's signals folder",
+    )
+    parser.add_argument("--require-signals", action="store_true", help="stop if a signal to write has no file")
+    parser.add_argument("--nwbfile-path", type=Path, help="the output file (default OUTPUT_DIR/SESSION.nwb)")
     args = parser.parse_args()
     session_to_nwbfile(
         args.session_dir_path,
@@ -92,5 +116,8 @@ if __name__ == "__main__":
         write_electrical_series=not args.no_raw,
         write_lfp=not args.no_lfp,
         signals_folder_path=args.signals_folder,
+        signals_root_path=args.signals_root,
+        nwbfile_path=args.nwbfile_path,
+        require_signals=args.require_signals,
         verbose=True,
     )

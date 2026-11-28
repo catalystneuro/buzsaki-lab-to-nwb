@@ -189,8 +189,15 @@ class ValeroEcephysInterface(BaseDataInterface):
             nwbfile.add_electrode(group=group, group_name=group.name, location=LOCATION, channel_id=channel, **extra)
 
     def add_to_nwbfile(
-        self, nwbfile: NWBFile, metadata: dict, stub_test: bool = False, write_lfp: bool = True, write_raw: bool = True
+        self,
+        nwbfile: NWBFile,
+        metadata: dict,
+        stub_test: bool = False,
+        write_lfp: bool = True,
+        write_raw: bool = True,
+        require_signals: bool = False,
     ):
+        """With `require_signals`, a signal that is asked for and has no file is an error (it is left out otherwise)."""
         self.add_electrodes(nwbfile)
         electrodes = nwbfile.create_electrode_table_region(
             region=list(range(self.n_channels)), description="all probe channels"
@@ -199,6 +206,16 @@ class ValeroEcephysInterface(BaseDataInterface):
         lfp_path, lfp_external = self.find_signal(".lfp", self.lfp_sampling_rate) if write_lfp else (None, False)
         raw_path, raw_external = self.find_signal(".dat", self.sampling_rate) if write_raw else (None, False)
         self.checked_durations({".lfp": (lfp_path, self.lfp_sampling_rate), ".dat": (raw_path, self.sampling_rate)})
+        missing = [
+            f"{self.session_id}{suffix}"
+            for suffix, asked, path in ((".lfp", write_lfp, lfp_path), (".dat", write_raw, raw_path))
+            if asked and path is None
+        ]
+        if require_signals and missing:
+            raise FileNotFoundError(
+                f"{' and '.join(missing)} not found in {self.session_path}"
+                + (f" or {self.signals_path}" if self.signals_path else " (no signals folder was given or found)")
+            )
 
         def origin(external: bool) -> str:
             if not external:

@@ -46,6 +46,28 @@ def session_date(session_id: str) -> date:
     return date(2000 + year, month, day)
 
 
+def find_signals_folder(signals_root_path, session_id: str) -> Optional[Path]:
+    """The folder of a signals root that holds `<session>.lfp` or `<session>.dat`, or None if there is none.
+
+    The root may be flat (`<root>/<session>`) or laid out as the 2023 source copy on Google Drive:
+    `<root>/<mouse>/<session>`, where one session folder sits inside another session's folder
+    (`fCamk3/fCamk3_201030_sess12/fCamk3_201102_sess13`). Folders are matched by the session's name, up to three
+    levels below the root; two folders with signal files of the same session are an error.
+    """
+    root = Path(signals_root_path)
+    patterns = [session_id, f"*/{session_id}", f"*/*/{session_id}"]
+    folders = [folder for pattern in patterns for folder in sorted(root.glob(pattern)) if folder.is_dir()]
+    with_signals = [
+        folder for folder in folders if any((folder / f"{session_id}{suffix}").is_file() for suffix in (".lfp", ".dat"))
+    ]
+    if len(with_signals) > 1:
+        raise ValueError(
+            f"{len(with_signals)} folders under {root} hold signal files of {session_id}: "
+            + ", ".join(str(folder.relative_to(root)) for folder in with_signals)
+        )
+    return with_signals[0] if with_signals else None
+
+
 def as_list(value) -> list:
     """read_mat returns a struct array of one element as a dict; make it a list."""
     if isinstance(value, dict):
