@@ -96,11 +96,9 @@ class ValeroSortingInterface(BaseDataInterface):
             str(self.file(".cell_metrics.cellinfo.mat")),
             variable_names=["cell_metrics"],
         )["cell_metrics"]
-        # OPEN DECISION (the two sortings of fCamk5_210406_sess10). In that session cell_metrics and uLEDResponse
-        # describe 49 units of another sorting than the 70 units of spikes.cellinfo.mat. The 70 units are written,
-        # without cell types or light responses. If the paper used the 49, the units, their spike times and these
-        # columns would all have to come from cell_metrics.cellinfo.mat, which this interface does not read spikes
-        # from.
+        # The two sortings of fCamk5_210406_sess10: in that session cell_metrics and uLEDResponse describe 49 units
+        # of another sorting than the 70 units of spikes.cellinfo.mat. The 70 units are written, without cell types
+        # or light responses, and the units table's description says so (decided by Ben Dichter on 2026-11-28).
         if not np.array_equal(np.asarray(cell_metrics["cluID"]), np.asarray(spikes["cluID"])):
             self.notes.append(
                 f"cell_metrics.cellinfo.mat and uLEDResponse.cellinfo.mat describe {len(cell_metrics['cluID'])} "
