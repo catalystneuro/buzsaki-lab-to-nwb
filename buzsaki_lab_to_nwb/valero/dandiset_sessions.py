@@ -7,13 +7,13 @@ are not converted.
 
 # Session folders by mouse. The value says whether the session's full file in DANDI:000568 version 0.230705.1633
 # holds the whole wide-band signal: 21 do; the files of fCamk1 sess13 to sess19 have none, and the file of fCamk3
-# sess17 stops after 378 s.
+# sess17 stops after 378 s. The lab's .dat file exists for all 28 sessions, and the wide-band signal is written for
+# all 28, the seven included (decided by Ben Dichter on 2026-11-28).
 #
-# OPEN DECISION (units of fCamk3_201102_sess13). The share's folder of this session holds a later spike sorting with
-# 48 units; the published file has the 99 units of the 2023 source copy. The session is converted from the folder
-# that `convert_all_sessions.py` is given, so the 48 units are written. To keep the 99 units, convert this one
-# session from its folder in the 2023 copy (Google Drive, ValeroM/fCamk3/fCamk3_201030_sess12/fCamk3_201102_sess13)
-# as the session folder; its other files (epochs, pulses, ripples) are then the 2023 versions too.
+# Units of fCamk3_201102_sess13: the share's folder of this session holds a later spike sorting with 48 units; the
+# published file has the 99 units of the 2023 source copy (Google Drive,
+# ValeroM/fCamk3/fCamk3_201030_sess12/fCamk3_201102_sess13). The session is converted from the share's folder, so
+# the 48 units are written (decided by Ben Dichter on 2026-11-28).
 DANDISET_SESSIONS = {
     "fCamk1": {
         "fCamk1_200827_sess9": True,
@@ -53,30 +53,27 @@ DANDISET_SESSIONS = {
     },
 }
 
-# OPEN DECISION (file layout). The dandiset has two files per session, and this table keeps that layout: a full
-# file, and a "no raw data" file that has neither the wide-band signal nor the LFP (as in the 2023 files). The key is
-# the suffix of the file name and the value the signals written. For the layout of DANDI:000552 (a processed file
-# with the LFP and a raw file with only the electrodes, the epochs and the wide-band signal), this table changes
-# and `session_to_nwbfile` needs a mode that runs only the Ecephys and Epochs interfaces, as the Huszar conversion
-# has (`raw_only`).
+# The files of a session, in the layout of DANDI:000552 (decided by Ben Dichter on 2026-11-28; the published
+# version 0.230705.1633 has a full file and a "no raw data" file per session instead). The key is the suffix of the
+# file name and the value the options of `session_to_nwbfile`.
+#   processed file: units, behavior, trials, epochs, events, pulses, videos and the LFP, without the wide-band signal
+#   raw file: the epochs and the wide-band signal
+# Both files hold the same subject and session metadata, device, electrode groups and electrodes table, with the
+# same HERD annotations, so each can be used without the other.
 SESSION_FILES = {
-    "": dict(write_electrical_series=True, write_lfp=True),
-    "_no_raw_data": dict(write_electrical_series=False, write_lfp=False),
+    "": dict(write_electrical_series=False, write_lfp=True),
+    "_raw": dict(raw_only=True),
 }
 
 
-def session_files(session_id: str, add_missing_wide_band: bool = False) -> dict:
-    """{file name suffix: signals to write} for a session of the dandiset.
+def asset_path(session_id: str, suffix: str = "", has_videos: bool = True) -> str:
+    """The DANDI path of a session's file, named as `dandi organize` names the files of DANDI:000552.
 
-    OPEN DECISION (wide-band signal of the seven sessions that lack it in the dandiset). The lab's .dat file exists
-    for all 28 sessions. By default a session's full file gets the wide-band signal only if its published file has
-    the whole signal; `add_missing_wide_band` writes it for the seven other sessions too.
+    `sub-<mouse>/sub-<mouse>_ses-<session>_behavior+ecephys+image.nwb` for the processed file (without `+image` for
+    a session without videos) and `sub-<mouse>/sub-<mouse>_ses-<session>-raw_ecephys.nwb` for the raw file.
     """
-    published_wide_band = next(
-        sessions[session_id] for sessions in DANDISET_SESSIONS.values() if session_id in sessions
-    )
-    files = {suffix: dict(signals) for suffix, signals in SESSION_FILES.items()}
-    if not (published_wide_band or add_missing_wide_band):
-        for signals in files.values():
-            signals["write_electrical_series"] = False
-    return files
+    subject = next(mouse for mouse, sessions in DANDISET_SESSIONS.items() if session_id in sessions)
+    session = session_id.replace("_", "-")
+    if suffix == "_raw":
+        return f"sub-{subject}/sub-{subject}_ses-{session}-raw_ecephys.nwb"
+    return f"sub-{subject}/sub-{subject}_ses-{session}_behavior+ecephys{'+image' if has_videos else ''}.nwb"

@@ -1,13 +1,14 @@
 """Convert the 28 sessions of DANDI:000568 (Valero et al. 2022), one at a time.
 
-Each session gets the files of `dandiset_sessions.SESSION_FILES`: `<session>.nwb` and `<session>_no_raw_data.nwb`.
+Each session gets the files of `dandiset_sessions.SESSION_FILES`: `<session>.nwb` (the processed file) and
+`<session>_raw.nwb` (the raw file), as in DANDI:000552.
 """
 
 import traceback
 from pathlib import Path
 
 from buzsaki_lab_to_nwb.valero.convert_session import session_to_nwbfile
-from buzsaki_lab_to_nwb.valero.dandiset_sessions import DANDISET_SESSIONS, session_files
+from buzsaki_lab_to_nwb.valero.dandiset_sessions import DANDISET_SESSIONS, SESSION_FILES
 
 if __name__ == "__main__":
     import argparse
@@ -22,12 +23,7 @@ if __name__ == "__main__":
         "that the session folders lack",
     )
     parser.add_argument("--stub", action="store_true", help="only the first samples of the LFP and wide-band signal")
-    parser.add_argument("--no-raw", action="store_true", help="leave the wide-band signal (.dat) out of every file")
-    parser.add_argument(
-        "--add-missing-wide-band",
-        action="store_true",
-        help="also write the wide-band signal of the seven sessions whose published file lacks it",
-    )
+    parser.add_argument("--no-raw", action="store_true", help="write only the processed files, not the raw files")
     parser.add_argument("--only", nargs="+", help="convert only the sessions whose name contains one of these texts")
     parser.add_argument("--copy-videos", action="store_true", help="copy the videos next to each file (DANDI names)")
     args = parser.parse_args()
@@ -39,9 +35,9 @@ if __name__ == "__main__":
                 continue
             session_dir_path = args.project_root_path / subject / session_id
             output_dir_path = args.output_dir_path / ("nwb_stub" if args.stub else "")
-            for suffix, signals in session_files(session_id, args.add_missing_wide_band).items():
-                if args.no_raw:
-                    signals["write_electrical_series"] = False
+            for suffix, signals in SESSION_FILES.items():
+                if args.no_raw and signals.get("raw_only"):
+                    continue
                 try:
                     session_to_nwbfile(
                         session_dir_path,
@@ -49,7 +45,7 @@ if __name__ == "__main__":
                         stub_test=args.stub,
                         signals_root_path=args.signals_root,
                         nwbfile_path=output_dir_path / f"{session_id}{suffix}.nwb",
-                        copy_videos=args.copy_videos,
+                        copy_videos=args.copy_videos and not signals.get("raw_only"),
                         require_signals=True,
                         verbose=True,
                         **signals,
