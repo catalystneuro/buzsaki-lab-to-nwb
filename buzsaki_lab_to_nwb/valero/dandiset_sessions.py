@@ -8,6 +8,12 @@ are not converted.
 # Session folders by mouse. The value says whether the session's full file in DANDI:000568 version 0.230705.1633
 # holds the whole wide-band signal: 21 do; the files of fCamk1 sess13 to sess19 have none, and the file of fCamk3
 # sess17 stops after 378 s.
+#
+# OPEN DECISION (units of fCamk3_201102_sess13). The share's folder of this session holds a later spike sorting with
+# 48 units; the published file has the 99 units of the 2023 source copy. The session is converted from the folder
+# that `convert_all_sessions.py` is given, so the 48 units are written. To keep the 99 units, convert this one
+# session from its folder in the 2023 copy (Google Drive, ValeroM/fCamk3/fCamk3_201030_sess12/fCamk3_201102_sess13)
+# as the session folder; its other files (epochs, pulses, ripples) are then the 2023 versions too.
 DANDISET_SESSIONS = {
     "fCamk1": {
         "fCamk1_200827_sess9": True,

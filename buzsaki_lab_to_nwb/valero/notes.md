@@ -405,3 +405,75 @@ Some notes to discuss with the team
 * In some sessions the UP and Down states are not intervals, that is, the int variables which are usually start and stop time only are only 1-dimensional. Maybe it is the start time? (e.g. `fCamk1_200901_sess12`)
 * Some sessions do not have spikes (e.g. `fCamk1_200911_sess19`)
 * Some sessions seem not to have videos `fCamk5_210406_sess10`
+
+
+# Batch conversion
+
+These notes describe the batch as of November 2026. The notes above are from the 2023 conversion and describe the
+2023 source copy.
+
+## Sources
+
+Each session is converted from its folder on the lab's Globus share (`ValeroM/unindexedSubjets/<mouse>/<session>`).
+The share has the `.dat` file of 27 of the 28 sessions and the `.lfp` file of 5. The 2023 source copy on Google
+Drive (`ValeroM/<mouse>/<session>`) has every `.lfp` file and the `.dat` file of `fCamk1_200827_sess9`, the one
+session whose `.dat` the share lacks. On Drive, the folder of `fCamk3_201102_sess13` sits inside the folder of
+`fCamk3_201030_sess12`.
+
+A signal file is taken from the session folder when it is there. Otherwise it is taken from the signals root, where
+the session's folder is found by name. A file from the signals root is used only if its size and duration match the
+session.
+
+## Commands
+
+One session:
+
+```
+python buzsaki_lab_to_nwb/valero/convert_session.py SESSION_FOLDER OUTPUT_FOLDER --signals-root DRIVE_COPY/ValeroM --require-signals
+```
+
+The 28 sessions of the dandiset (`dandiset_sessions.py`), two files per session:
+
+```
+python buzsaki_lab_to_nwb/valero/convert_all_sessions.py SHARE/ValeroM/unindexedSubjets OUTPUT_FOLDER --signals-root DRIVE_COPY/ValeroM
+```
+
+| Option | Effect |
+|---|---|
+| `--stub` | Writes the first 5 units and the first 100,000 samples of each signal. |
+| `--only TEXT ...` | Converts only the sessions whose name contains one of the texts. |
+| `--add-missing-wide-band` | Writes the wide-band signal of the seven sessions whose published file lacks it. |
+| `--no-raw` | Leaves the wide-band signal out of every file. |
+| `--copy-videos` | Copies the videos next to each file under their DANDI names. |
+
+`convert_session.py --nwbfile-path` writes a file under its DANDI name. Use it with `--copy-videos` for a file that
+is uploaded without `dandi organize`. `dandi organize` cannot name the two files of a session, because they have
+the same session id.
+
+## Videos
+
+Each track epoch folder has one `.avi` file. The frame times are the times of the lab's tracking samples, which
+are the times of the camera's shutter signal in the recording. A video can have more frames than its epoch has
+tracking samples, usually one or two. Those last frames are timed at the frame rate of the video's header, and the
+description of the series names them.
+
+## Open decisions
+
+Each decision is marked `OPEN DECISION` in the code.
+
+| Decision | Default | Code |
+|---|---|---|
+| File layout: a full file and a "no raw data" file per session, or a processed file and a raw file as in DANDI:000552 | The published layout: the full file has the LFP and the wide-band signal, and the "no raw data" file has neither | `SESSION_FILES` in `dandiset_sessions.py`. The DANDI:000552 layout also needs a raw-only mode in `session_to_nwbfile`. |
+| Wide-band signal for the seven sessions whose published file lacks it (`fCamk1` sess13 to sess19 and `fCamk3_201106_sess17`) | Not written | `session_files` in `dandiset_sessions.py`, and `--add-missing-wide-band` |
+| Units of `fCamk3_201102_sess13`: 48 in the share's later sorting, 99 in the published file | The share's 48 units | The session folder given for this session (see `dandiset_sessions.py`) |
+| Units of `fCamk5_210406_sess10`: 70 in `spikes.cellinfo.mat`, 49 of another sorting in `cell_metrics` and `uLEDResponse` | The 70 units, without cell types or light responses | `read_cell_metrics` in `sortinginterface.py` |
+
+The other open questions of the pull request that rewrote the conversion
+([PR 96](https://github.com/catalystneuro/buzsaki-lab-to-nwb/pull/96)) change text or single values:
+
+| Question | Code |
+|---|---|
+| Light power of a pulse and its unit | The descriptions in `stimulilaserinterface.py` |
+| Strain and epoch labels of `fCamk2` and of the 2023 copy of `fCamk3_201102_sess13` | `get_metadata` in `converter.py` and `epochsinterface.py` |
+| Whether the `bz_DetectSWR` events of `fCamk5_210406_sess10` count as ripples | `ValeroRipplesEventsInterface` in `eventsinterface.py` |
+| `uLEDResponse` lists that stop before the last unit | `flags` in `sortinginterface.py` |
