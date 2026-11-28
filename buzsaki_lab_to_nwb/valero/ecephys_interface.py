@@ -6,12 +6,13 @@ from xml.etree import ElementTree
 
 import numpy as np
 from neuroconv.basedatainterface import BaseDataInterface
-from neuroconv.tools.hdmf import SliceableDataChunkIterator
 from neuroconv.tools.nwb_helpers import get_module
 from pydantic import DirectoryPath
 from pymatreader import read_mat
 from pynwb import NWBFile
 from pynwb.ecephys import LFP, ElectricalSeries
+
+from buzsaki_lab_to_nwb.utils.iterators import signal_iterator
 
 from .valeroutils import as_list, electrode_groups, read_session
 
@@ -211,13 +212,16 @@ class ValeroEcephysInterface(BaseDataInterface):
         def memmap(path: Path):
             return np.memmap(path, dtype=np.int16, mode="r").reshape(-1, self.n_channels)
 
+        # signal_iterator reads buffers of whole chunks across all channels. The buffers SliceableDataChunkIterator
+        # picks on its own can span only some of the channels (19 of the 32 for the .lfp of fCamk3 sess17), and
+        # every chunk is then rewritten once per buffer that crosses it (see utils/iterators.py and DANDI:000552)
         if lfp_path is not None:
             lfp = memmap(lfp_path)
             series = ElectricalSeries(
                 name="ElectricalSeriesLFP",
                 description=f"LFP of the probe channels from the lab's .lfp file (wide-band signal down-sampled to "
                 f"{self.lfp_sampling_rate:g} Hz), int16 steps of {step}" + origin(lfp_external),
-                data=SliceableDataChunkIterator(data=lfp[:STUB_SAMPLES] if stub_test else lfp),
+                data=signal_iterator(lfp[:STUB_SAMPLES] if stub_test else lfp, kind="lfp"),
                 electrodes=electrodes,
                 rate=self.lfp_sampling_rate,
                 conversion=self.volts_per_step,
@@ -233,7 +237,7 @@ class ValeroEcephysInterface(BaseDataInterface):
                     description=f"wide-band signal of the probe channels from the lab's .dat file, recorded at "
                     f"{self.sampling_rate:g} Hz with an Intan RHD2000 system, int16 steps of {step}"
                     + origin(raw_external),
-                    data=SliceableDataChunkIterator(data=raw[:STUB_SAMPLES] if stub_test else raw),
+                    data=signal_iterator(raw[:STUB_SAMPLES] if stub_test else raw),
                     electrodes=electrodes,
                     rate=self.sampling_rate,
                     conversion=self.volts_per_step,

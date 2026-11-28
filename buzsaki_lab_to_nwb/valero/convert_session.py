@@ -5,10 +5,10 @@ from pathlib import Path
 from neuroconv.tools.nwb_helpers import configure_and_write_nwbfile, get_default_backend_configuration
 from neuroconv.utils import load_dict_from_file
 
+from buzsaki_lab_to_nwb.utils.iterators import set_streaming_chunks
 from buzsaki_lab_to_nwb.valero.converter import ValeroNWBConverter
 from buzsaki_lab_to_nwb.valero.valeroherd import add_external_resources
 from buzsaki_lab_to_nwb.valero.value_meanings import add_value_meanings
-from buzsaki_lab_to_nwb.yuta_mossy_cell.convert_session import set_streaming_chunks
 
 FOLDER_INTERFACES = [
     "Ecephys",
