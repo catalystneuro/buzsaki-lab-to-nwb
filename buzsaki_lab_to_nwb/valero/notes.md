@@ -424,12 +424,36 @@ A signal file is taken from the session folder when it is there. Otherwise it is
 the session's folder is found by name. A file from the signals root is used only if its size and duration match the
 session.
 
+## Files
+
+Each session has two files, in the layout of DANDI:000552.
+
+| File | DANDI name | Contents |
+|---|---|---|
+| Processed file | `sub-<mouse>_ses-<session>_behavior+ecephys+image.nwb` | Units, position, trials, rewards, sleep states, ripples and the other events, uLED pulses, epochs, the videos and the LFP. It has no wide-band signal. |
+| Raw file | `sub-<mouse>_ses-<session>-raw_ecephys.nwb` | The epochs and the wide-band signal. |
+
+Both files hold the same subject and session metadata, the device, the four electrode groups and the whole
+electrodes table, with the same HERD annotations (species, sex, and CA1 as `MBA:382` on the electrode groups and on
+the `location` column of the electrodes). The units and the LFP of the processed file refer to its own electrodes
+table, so the processed file can be used without the raw file. The two files have the same session id, as in
+DANDI:000552. A session without videos has no `+image` in the name of its processed file.
+
+The wide-band signal is written for all 28 sessions. The published version 0.230705.1633 lacks it for seven of them
+(`fCamk1` sess13 to sess19 and `fCamk3_201106_sess17`).
+
 ## Commands
 
-One session:
+The processed file of one session:
 
 ```
-python buzsaki_lab_to_nwb/valero/convert_session.py SESSION_FOLDER OUTPUT_FOLDER --signals-root DRIVE_COPY/ValeroM --require-signals
+python buzsaki_lab_to_nwb/valero/convert_session.py SESSION_FOLDER OUTPUT_FOLDER --no-raw --signals-root DRIVE_COPY/ValeroM --require-signals
+```
+
+The raw file of one session:
+
+```
+python buzsaki_lab_to_nwb/valero/convert_session.py SESSION_FOLDER OUTPUT_FOLDER --raw-only --signals-root DRIVE_COPY/ValeroM --require-signals
 ```
 
 The 28 sessions of the dandiset (`dandiset_sessions.py`), two files per session:
@@ -442,13 +466,13 @@ python buzsaki_lab_to_nwb/valero/convert_all_sessions.py SHARE/ValeroM/unindexed
 |---|---|
 | `--stub` | Writes the first 5 units and the first 100,000 samples of each signal. |
 | `--only TEXT ...` | Converts only the sessions whose name contains one of the texts. |
-| `--add-missing-wide-band` | Writes the wide-band signal of the seven sessions whose published file lacks it. |
-| `--no-raw` | Leaves the wide-band signal out of every file. |
-| `--copy-videos` | Copies the videos next to each file under their DANDI names. |
+| `--no-raw` | `convert_session.py`: leaves out the wide-band signal. `convert_all_sessions.py`: writes only the processed files. |
+| `--raw-only` | `convert_session.py`: writes the raw file. |
+| `--copy-videos` | Copies the videos next to each processed file under their DANDI names. |
 
-`convert_session.py --nwbfile-path` writes a file under its DANDI name. Use it with `--copy-videos` for a file that
-is uploaded without `dandi organize`. `dandi organize` cannot name the two files of a session, because they have
-the same session id.
+`convert_session.py --nwbfile-path` writes a file under its DANDI name (`asset_path` in `dandiset_sessions.py` gives
+the name). Use it with `--copy-videos` for a processed file that is uploaded without `dandi organize`.
+`dandi organize` cannot name the two files of a session, because they have the same session id.
 
 ## Videos
 
@@ -457,18 +481,20 @@ are the times of the camera's shutter signal in the recording. A video can have 
 tracking samples, usually one or two. Those last frames are timed at the frame rate of the video's header, and the
 description of the series names them.
 
-## Open decisions
+## Decisions
 
-Each decision is marked `OPEN DECISION` in the code.
+Ben Dichter settled these four questions on 2026-11-28.
 
-| Decision | Default | Code |
+| Question | Decision | Code |
 |---|---|---|
-| File layout: a full file and a "no raw data" file per session, or a processed file and a raw file as in DANDI:000552 | The published layout: the full file has the LFP and the wide-band signal, and the "no raw data" file has neither | `SESSION_FILES` in `dandiset_sessions.py`. The DANDI:000552 layout also needs a raw-only mode in `session_to_nwbfile`. |
-| Wide-band signal for the seven sessions whose published file lacks it (`fCamk1` sess13 to sess19 and `fCamk3_201106_sess17`) | Not written | `session_files` in `dandiset_sessions.py`, and `--add-missing-wide-band` |
+| File layout | The layout of DANDI:000552: a processed file and a raw file per session (see "Files"). The published "full" and "no raw data" pair goes away. | `SESSION_FILES` in `dandiset_sessions.py`, and `raw_only` in `session_to_nwbfile` |
+| Wide-band signal for the seven sessions whose published file lacks it (`fCamk1` sess13 to sess19 and `fCamk3_201106_sess17`) | Written, as for the 21 other sessions | `SESSION_FILES` in `dandiset_sessions.py` |
 | Units of `fCamk3_201102_sess13`: 48 in the share's later sorting, 99 in the published file | The share's 48 units | The session folder given for this session (see `dandiset_sessions.py`) |
-| Units of `fCamk5_210406_sess10`: 70 in `spikes.cellinfo.mat`, 49 of another sorting in `cell_metrics` and `uLEDResponse` | The 70 units, without cell types or light responses | `read_cell_metrics` in `sortinginterface.py` |
+| Units of `fCamk5_210406_sess10`: 70 in `spikes.cellinfo.mat`, 49 of another sorting in `cell_metrics` and `uLEDResponse` | The 70 units, without cell types or light responses. The description of the units table says so and gives the reason. | `read_cell_metrics` in `sortinginterface.py` |
 
-The other open questions of the pull request that rewrote the conversion
+## Open questions
+
+The open questions of the pull request that rewrote the conversion
 ([PR 96](https://github.com/catalystneuro/buzsaki-lab-to-nwb/pull/96)) change text or single values:
 
 | Question | Code |
