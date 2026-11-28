@@ -1,9 +1,11 @@
 """Behavior videos of a Valero session (DANDI:000568), referenced as external files."""
 
 import os
+import shutil
 import struct
 from pathlib import Path
 from typing import Optional
+from uuid import uuid4
 
 import numpy as np
 from neuroconv.basedatainterface import BaseDataInterface
@@ -70,15 +72,28 @@ class ValeroVideoInterface(BaseDataInterface):
         return times
 
     def add_to_nwbfile(
-        self, nwbfile: NWBFile, metadata: dict, stub_test: bool = False, nwbfile_path: Optional[str] = None
+        self,
+        nwbfile: NWBFile,
+        metadata: dict,
+        stub_test: bool = False,
+        nwbfile_path: Optional[str] = None,
+        copy_videos: bool = False,
     ):
-        """`external_file` holds paths relative to the folder of `nwbfile_path` (or to the session folder)."""
+        """`external_file` holds paths relative to the folder of `nwbfile_path` (or to the session folder).
+
+        With `copy_videos`, each video is copied next to the NWB file under the name `dandi organize` gives the
+        external files of an ImageSeries, `<NWB file name without .nwb>/<ImageSeries object id>_external_file_<n>.avi`,
+        so that a file written under its DANDI name can be uploaded with its videos as it is.
+        """
         if not self.videos:
             return
+        if copy_videos and not nwbfile_path:
+            raise ValueError("copy_videos needs nwbfile_path")
         tracking, tracking_file = read_position(self.session_path)
         tracking_times = np.asarray(tracking["timestamps"], dtype=float) if tracking is not None else np.array([])
+        object_id = str(uuid4())
         external_files, starting_frames, timestamps, notes, rates = [], [], [], [], set()
-        for file_path, epoch_start, epoch_stop in self.videos:
+        for index, (file_path, epoch_start, epoch_stop) in enumerate(self.videos):
             n_frames, rate = read_avi_header(file_path)
             rates.add(f"{rate:.4f}")
             in_epoch = tracking_times[(tracking_times >= epoch_start) & (tracking_times < epoch_stop)]
@@ -94,6 +109,11 @@ class ValeroVideoInterface(BaseDataInterface):
                     f"the last {n_late} frames of {file_path.name} have no tracking sample, and their times pass "
                     "the end of the epoch"
                 )
+            if copy_videos:
+                target = Path(nwbfile_path).with_suffix("") / f"{object_id}_external_file_{index}{file_path.suffix}"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(file_path, target)
+                file_path = target
             base = Path(nwbfile_path).parent if nwbfile_path else self.session_path
             external_files.append(Path(os.path.relpath(file_path, base)).as_posix())
         timestamps = np.concatenate(timestamps)
@@ -112,7 +132,9 @@ class ValeroVideoInterface(BaseDataInterface):
                 "The session has no tracking file, so the source has no frame times: each video starts at the start "
                 f"of its epoch and runs at {header_rate}"
             )
-        series = ImageSeries(
+        # The object id is chosen before the series is made because the names of the copied videos hold it
+        series = ImageSeries.__new__(ImageSeries, object_id=object_id)
+        series.__init__(
             name="ImageSeriesTrackingVideo",
             description=(
                 "videos of the linear track recorded with a Basler camera, one per track epoch, stored as external "

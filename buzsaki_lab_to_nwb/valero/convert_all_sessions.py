@@ -29,6 +29,7 @@ if __name__ == "__main__":
         help="also write the wide-band signal of the seven sessions whose published file lacks it",
     )
     parser.add_argument("--only", nargs="+", help="convert only the sessions whose name contains one of these texts")
+    parser.add_argument("--copy-videos", action="store_true", help="copy the videos next to each file (DANDI names)")
     args = parser.parse_args()
 
     failed = []
@@ -48,6 +49,7 @@ if __name__ == "__main__":
                         stub_test=args.stub,
                         signals_root_path=args.signals_root,
                         nwbfile_path=output_dir_path / f"{session_id}{suffix}.nwb",
+                        copy_videos=args.copy_videos,
                         require_signals=True,
                         verbose=True,
                         **signals,

@@ -39,6 +39,7 @@ def session_to_nwbfile(
     signals_folder_path=None,
     signals_root_path=None,
     nwbfile_path=None,
+    copy_videos: bool = False,
     require_signals: bool = False,
     verbose: bool = False,
 ) -> Path:
@@ -50,8 +51,9 @@ def session_to_nwbfile(
     is looked up in it by name (see `find_signals_folder`).
 
     The file is `nwbfile_path`, or by default `<output_dir_path>/<session>.nwb`, named `<session>_no_raw_data.nwb`
-    when `write_electrical_series=False` leaves out the wide-band signal. With `require_signals`, the conversion
-    stops when the .lfp or .dat of a signal that is to be written is found in neither folder.
+    when `write_electrical_series=False` leaves out the wide-band signal. With `copy_videos`, the videos are copied
+    next to the file under their DANDI names (see ValeroVideoInterface). With `require_signals`, the conversion stops
+    when the .lfp or .dat of a signal that is to be written is found in neither folder.
     """
     session_dir_path = Path(session_dir_path)
     output_dir_path = Path(output_dir_path) / ("nwb_stub" if stub_test else "")
@@ -72,7 +74,7 @@ def session_to_nwbfile(
     conversion_options["Ecephys"].update(
         write_raw=write_electrical_series, write_lfp=write_lfp, require_signals=require_signals
     )
-    conversion_options["Video"].update(nwbfile_path=str(nwbfile_path))
+    conversion_options["Video"].update(nwbfile_path=str(nwbfile_path), copy_videos=copy_videos)
 
     nwbfile = converter.create_nwbfile(metadata=metadata, conversion_options=conversion_options)
     add_external_resources(nwbfile)
@@ -108,6 +110,9 @@ if __name__ == "__main__":
     )
     parser.add_argument("--require-signals", action="store_true", help="stop if a signal to write has no file")
     parser.add_argument("--nwbfile-path", type=Path, help="the output file (default OUTPUT_DIR/SESSION.nwb)")
+    parser.add_argument(
+        "--copy-videos", action="store_true", help="copy the videos next to the file, under their DANDI names"
+    )
     args = parser.parse_args()
     session_to_nwbfile(
         args.session_dir_path,
@@ -118,6 +123,7 @@ if __name__ == "__main__":
         signals_folder_path=args.signals_folder,
         signals_root_path=args.signals_root,
         nwbfile_path=args.nwbfile_path,
+        copy_videos=args.copy_videos,
         require_signals=args.require_signals,
         verbose=True,
     )
