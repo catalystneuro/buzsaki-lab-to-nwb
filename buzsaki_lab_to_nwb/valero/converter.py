@@ -109,4 +109,7 @@ class ValeroNWBConverter(NWBConverter):
             f"Chronic recording with a 4-shank uLED probe in CA1 of mouse {animal['name']} in the home cage and on a "
             f"linear track, with random pulses from the probe's 12 uLEDs{epochs_text}."
         )
+        gap = self.data_interface_objects["Ecephys"].gap_sentence() if "Ecephys" in self.data_interface_objects else None
+        if gap:
+            metadata["NWBFile"]["session_description"] += " " + gap
         return metadata

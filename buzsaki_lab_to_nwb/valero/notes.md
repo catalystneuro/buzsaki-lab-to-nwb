@@ -442,6 +442,25 @@ DANDI:000552. A session without videos has no `+image` in the name of its proces
 The wide-band signal is written for all 28 sessions. The published version 0.230705.1633 lacks it for seven of them
 (`fCamk1` sess13 to sess19 and `fCamk3_201106_sess17`).
 
+### Recording gap of fCamk2_201013_sess2
+
+The amplifier.dat of the last sub-session of `fCamk2_201013_sess2` (`fCamk2_201013_121800`) holds 7680.000 s, while
+its time.dat, digitalin and analogin hold 7729.952 s. The merged `.dat` and the `.lfp` therefore last 19710.368 s,
+and the epochs and MergePoints end at 19760.320 s. session.mat records the shorter length in `general.duration` and
+`extracellular.nSamples`. Ben Dichter approved converting the session with the gap documented (2026-11-30).
+
+A signal from the signals root that ends before the epochs is accepted only when all of these hold
+(`recording_gap` in `ecephys_interface.py`):
+
+* Its length equals session.mat's `general.duration` and `extracellular.nSamples`, which agree with each other.
+* The epochs and MergePoints end together, and the shortfall falls inside the last sub-session.
+* No spike is later than the end of the recording.
+
+Every other mismatch is still an error. `fCamk2_201015_sess4`, whose `.lfp` and `.dat` are longer than its epochs,
+still fails. Both files of the session state the gap in the session description and in the description of the LFP
+or the wide-band signal: the recording ends 49.952 s before the end of the last sub-session and of its epoch, and no
+data exist for the gap. Of the 28 sessions, only `fCamk2_201013_sess2` has such a gap.
+
 ## Commands
 
 The processed file of one session:
