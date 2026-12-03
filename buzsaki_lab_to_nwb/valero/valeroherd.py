@@ -1,7 +1,8 @@
 """External resource (HERD) annotations for the Valero conversion (DANDI:000568).
 
 The terms are stored in the NWB file's ``external_resources`` group, read back with
-``nwbfile.external_resources.to_dataframe()``. Each term was checked on the EBI Ontology Lookup Service.
+``nwbfile.external_resources.to_dataframe()``. Each term was checked on the EBI Ontology Lookup Service, and the
+brain region on the Allen Brain Atlas API (api.brain-map.org/api/v2/data/Structure/382.json).
 """
 
 from pynwb import NWBFile
@@ -16,7 +17,8 @@ def obo(curie: str) -> tuple:
 
 SPECIES = {"Mus musculus": obo("NCBITaxon:10090")}
 SEX = {"M": obo("PATO:0000384"), "F": obo("PATO:0000383")}  # male, female
-LOCATIONS = {"CA1": obo("UBERON:0003881")}  # CA1 field of hippocampus
+# Allen Mouse Brain Atlas (CCF) structure 382, "Field CA1": the atlas is mouse-specific, where UBERON is cross-species.
+LOCATIONS = {"CA1": obo("MBA:382")}
 # `cell_type` of the units table (CellExplorer putativeCellType)
 CELL_TYPES = {
     "Pyramidal Cell": obo("CL:0000598"),  # pyramidal neuron

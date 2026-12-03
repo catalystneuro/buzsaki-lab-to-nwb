@@ -13,7 +13,8 @@ from pynwb.file import NWBFile
 
 # The lab's tracking is in cm (the linearized position runs from 0 to 110 cm, the length of the track)
 METERS_PER_CM = 0.01
-TRACK = "a PVC linear track 110 cm long and 6.35 cm wide"
+TRACK_LENGTH_CM = 110.0
+TRACK = f"a PVC linear track {TRACK_LENGTH_CM:g} cm long and 6.35 cm wide"
 
 
 def read_position(session_path: Path):

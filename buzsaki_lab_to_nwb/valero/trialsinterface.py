@@ -67,8 +67,8 @@ class ValeroTrialInterface(BaseDataInterface):
         if maps:
             nwbfile.add_trial_column(
                 name="stimulated",
-                description="the lap is in a block of runs with uLED stimulation (the lab's stimulatedMaps) rather "
-                "than a baseline block (noStimulatedMaps)",
+                description="the lap is in a block of runs with uLED stimulation (the lab's stimulatedMaps), not in "
+                "a baseline block (noStimulatedMaps)",
             )
             nwbfile.add_trial_column(
                 name="block",

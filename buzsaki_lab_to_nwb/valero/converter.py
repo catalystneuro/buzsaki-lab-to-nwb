@@ -13,7 +13,7 @@ from .behaviorinterface import (
     ValeroBehaviorLinearTrackRewardsInterface,
 )
 from .ecephys_interface import ValeroEcephysInterface
-from .epochsinterface import ValeroEpochsInterface, same_epochs
+from .epochsinterface import ValeroEpochsInterface, injection_sentence, read_epochs, same_epochs
 from .eventsinterface import (
     ValeroBehaviorSleepStatesInterface,
     ValeroHSEventsInterface,
@@ -28,6 +28,9 @@ from .videointerface import ValeroVideoInterface
 
 # The paper: "CamKIIa-Cre::Ai32 mice (822 pyramidal neurons in four mice)"
 PAPER_GENOTYPE = "CamkII/Ai32"
+# The paper's unit counts (966 classified units: 822 putative pyramidal cells and 144 putative interneurons) come
+# from the sessions of these mice; the sessions of fCamk2 and fCamk5 are further recordings of the same experiment
+PAPER_UNIT_COUNT_MICE = ("fCamk1", "fCamk3")
 
 
 class ValeroNWBConverter(NWBConverter):
@@ -100,7 +103,8 @@ class ValeroNWBConverter(NWBConverter):
         subject["description"] = subject.get("description", "") + "".join(f" {note}." for note in notes)
         subject["description"] += " The age of the mouse is not in the source."
 
-        labels = [epoch.get("behavioralParadigm") for epoch in as_list(session["epochs"])]
+        epochs = read_epochs(self.session_folder_path)[0]
+        labels = [epoch.get("behavioralParadigm") for epoch in epochs]
         if labels and all(labels):
             epochs_text = "; epochs: " + ", ".join(str(label) for label in labels)
         else:
@@ -109,4 +113,18 @@ class ValeroNWBConverter(NWBConverter):
             f"Chronic recording with a 4-shank uLED probe in CA1 of mouse {animal['name']} in the home cage and on a "
             f"linear track, with random pulses from the probe's 12 uLEDs{epochs_text}."
         )
+        injection = injection_sentence(epochs)
+        if injection:
+            metadata["NWBFile"]["session_description"] += " " + injection
+        mouse = self.session_id.split("_")[0]
+        if mouse not in PAPER_UNIT_COUNT_MICE:
+            metadata["NWBFile"]["session_description"] += (
+                f" The paper's unit counts come from the {' and '.join(PAPER_UNIT_COUNT_MICE)} sessions and do not "
+                f"include the {mouse} sessions."
+            )
+        gap = (
+            self.data_interface_objects["Ecephys"].gap_sentence() if "Ecephys" in self.data_interface_objects else None
+        )
+        if gap:
+            metadata["NWBFile"]["session_description"] += " " + gap
         return metadata

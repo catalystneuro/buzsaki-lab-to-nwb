@@ -6,12 +6,13 @@ from xml.etree import ElementTree
 
 import numpy as np
 from neuroconv.basedatainterface import BaseDataInterface
-from neuroconv.tools.hdmf import SliceableDataChunkIterator
 from neuroconv.tools.nwb_helpers import get_module
 from pydantic import DirectoryPath
 from pymatreader import read_mat
 from pynwb import NWBFile
 from pynwb.ecephys import LFP, ElectricalSeries
+
+from buzsaki_lab_to_nwb.utils.iterators import signal_iterator
 
 from .valeroutils import as_list, electrode_groups, read_session
 
@@ -103,6 +104,54 @@ class ValeroEcephysInterface(BaseDataInterface):
             timing["end of the last sub-session in MergePoints"] = float(np.max(stamps))
         return timing
 
+    def recording_gap(self) -> Optional[dict]:
+        """The end of the session that the amplifier recording does not cover, from the lab's own record, or None.
+
+        In fCamk2_201013_sess2 the amplifier.dat of the last sub-session ends 49.952 s before its time.dat, digitalin
+        and analogin, so the merged .dat and the .lfp end before the epochs and MergePoints. session.mat records this:
+        general.duration and extracellular.nSamples give the shorter length. A gap is returned only when both agree,
+        the epochs and MergePoints end together after them, the shortfall falls inside the last sub-session and no
+        spike is later than the recording's end.
+        """
+        duration = self.session.get("general", {}).get("duration")
+        n_samples = self.session["extracellular"].get("nSamples")
+        if np.size(duration) != 1 or np.size(n_samples) != 1:
+            return None
+        duration, n_samples = float(duration), float(n_samples)
+        if not (np.isfinite(duration) and np.isfinite(n_samples) and duration > 0):
+            return None
+        if abs(n_samples / self.sampling_rate - duration) > 1.0 / self.sampling_rate:
+            return None
+        merge_points_path = self.session_path / f"{self.session_id}.MergePoints.events.mat"
+        if not merge_points_path.is_file():
+            return None
+        merge_points = read_mat(str(merge_points_path))["MergePoints"]
+        stamps = np.atleast_2d(np.asarray(merge_points["timestamps"], dtype=float))
+        end = float(stamps[-1, 1])
+        epochs_end = max(float(epoch["stopTime"]) for epoch in as_list(self.session["epochs"]))
+        if abs(epochs_end - end) > self.DURATION_TOLERANCE:
+            return None
+        if end - duration <= self.DURATION_TOLERANCE or not stamps[-1, 0] < duration:
+            return None
+        last_spike = self.last_spike_time()
+        if last_spike is not None and last_spike > duration:
+            return None
+        folder_names = merge_points.get("foldernames")
+        subsession = str(np.atleast_1d(folder_names)[-1]) if folder_names is not None else "the last sub-session"
+        return dict(duration=duration, end=end, shortfall=end - duration, subsession=subsession)
+
+    def gap_sentence(self) -> Optional[str]:
+        """A sentence on the recording's gap (see `recording_gap`), or None."""
+        gap = self.recording_gap()
+        if gap is None:
+            return None
+        return (
+            f"The amplifier recording ends at {gap['duration']:.3f} s, {gap['shortfall']:.3f} s before the end of "
+            f"the last sub-session ({gap['subsession']}) and of its epoch: the amplifier.dat of that sub-session is "
+            f"shorter than its time.dat, which runs to {gap['end']:.3f} s, and no electrophysiology data exist for "
+            "the gap."
+        )
+
     def last_spike_time(self) -> Optional[float]:
         spikes_path = self.session_path / f"{self.session_id}.spikes.cellinfo.mat"
         if not spikes_path.is_file():
@@ -128,9 +177,15 @@ class ValeroEcephysInterface(BaseDataInterface):
                 f"(the channel count of {self.session_id}.xml and session.mat), so it is not this recording"
             )
         duration = size / bytes_per_sample / rate
+        timing = self.session_timing()
+        gap = self.recording_gap()
+        if gap is not None and abs(duration - gap["duration"]) <= 1.0 / rate:
+            # The signal has session.mat's own length, which ends inside the last sub-session (see recording_gap)
+            for name in ("end of the last epoch in session.mat", "end of the last sub-session in MergePoints"):
+                timing.pop(name, None)
         problems = [
             f"{name} is {reference:.3f} s"
-            for name, reference in self.session_timing().items()
+            for name, reference in timing.items()
             if abs(reference - duration) > self.DURATION_TOLERANCE
         ]
         last_spike = self.last_spike_time()
@@ -188,8 +243,15 @@ class ValeroEcephysInterface(BaseDataInterface):
             nwbfile.add_electrode(group=group, group_name=group.name, location=LOCATION, channel_id=channel, **extra)
 
     def add_to_nwbfile(
-        self, nwbfile: NWBFile, metadata: dict, stub_test: bool = False, write_lfp: bool = True, write_raw: bool = True
+        self,
+        nwbfile: NWBFile,
+        metadata: dict,
+        stub_test: bool = False,
+        write_lfp: bool = True,
+        write_raw: bool = True,
+        require_signals: bool = False,
     ):
+        """With `require_signals`, a signal that is asked for and has no file is an error (it is left out otherwise)."""
         self.add_electrodes(nwbfile)
         electrodes = nwbfile.create_electrode_table_region(
             region=list(range(self.n_channels)), description="all probe channels"
@@ -198,6 +260,16 @@ class ValeroEcephysInterface(BaseDataInterface):
         lfp_path, lfp_external = self.find_signal(".lfp", self.lfp_sampling_rate) if write_lfp else (None, False)
         raw_path, raw_external = self.find_signal(".dat", self.sampling_rate) if write_raw else (None, False)
         self.checked_durations({".lfp": (lfp_path, self.lfp_sampling_rate), ".dat": (raw_path, self.sampling_rate)})
+        missing = [
+            f"{self.session_id}{suffix}"
+            for suffix, asked, path in ((".lfp", write_lfp, lfp_path), (".dat", write_raw, raw_path))
+            if asked and path is None
+        ]
+        if require_signals and missing:
+            raise FileNotFoundError(
+                f"{' and '.join(missing)} not found in {self.session_path}"
+                + (f" or {self.signals_path}" if self.signals_path else " (no signals folder was given or found)")
+            )
 
         def origin(external: bool) -> str:
             if not external:
@@ -208,16 +280,28 @@ class ValeroEcephysInterface(BaseDataInterface):
                 "count and duration"
             )
 
+        def gap_note(path: Path, rate: float) -> str:
+            """The gap sentence, for a signal that ends where session.mat says the recording ends."""
+            gap, sentence = self.recording_gap(), self.gap_sentence()
+            if gap is None or abs(path.stat().st_size / (2 * self.n_channels) / rate - gap["duration"]) > 1.0 / rate:
+                return ""
+            return ". " + sentence[:-1]
+
         def memmap(path: Path):
             return np.memmap(path, dtype=np.int16, mode="r").reshape(-1, self.n_channels)
 
+        # signal_iterator reads buffers of whole chunks across all channels. The buffers SliceableDataChunkIterator
+        # picks on its own can span only some of the channels (19 of the 32 for the .lfp of fCamk3 sess17), and
+        # every chunk is then rewritten once per buffer that crosses it (see utils/iterators.py and DANDI:000552)
         if lfp_path is not None:
             lfp = memmap(lfp_path)
             series = ElectricalSeries(
                 name="ElectricalSeriesLFP",
                 description=f"LFP of the probe channels from the lab's .lfp file (wide-band signal down-sampled to "
-                f"{self.lfp_sampling_rate:g} Hz), int16 steps of {step}" + origin(lfp_external),
-                data=SliceableDataChunkIterator(data=lfp[:STUB_SAMPLES] if stub_test else lfp),
+                f"{self.lfp_sampling_rate:g} Hz), int16 steps of {step}"
+                + origin(lfp_external)
+                + gap_note(lfp_path, self.lfp_sampling_rate),
+                data=signal_iterator(lfp[:STUB_SAMPLES] if stub_test else lfp, kind="lfp"),
                 electrodes=electrodes,
                 rate=self.lfp_sampling_rate,
                 conversion=self.volts_per_step,
@@ -232,8 +316,9 @@ class ValeroEcephysInterface(BaseDataInterface):
                     name="ElectricalSeries",
                     description=f"wide-band signal of the probe channels from the lab's .dat file, recorded at "
                     f"{self.sampling_rate:g} Hz with an Intan RHD2000 system, int16 steps of {step}"
-                    + origin(raw_external),
-                    data=SliceableDataChunkIterator(data=raw[:STUB_SAMPLES] if stub_test else raw),
+                    + origin(raw_external)
+                    + gap_note(raw_path, self.sampling_rate),
+                    data=signal_iterator(raw[:STUB_SAMPLES] if stub_test else raw),
                     electrodes=electrodes,
                     rate=self.sampling_rate,
                     conversion=self.volts_per_step,
