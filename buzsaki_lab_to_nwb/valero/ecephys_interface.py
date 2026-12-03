@@ -298,7 +298,8 @@ class ValeroEcephysInterface(BaseDataInterface):
             series = ElectricalSeries(
                 name="ElectricalSeriesLFP",
                 description=f"LFP of the probe channels from the lab's .lfp file (wide-band signal down-sampled to "
-                f"{self.lfp_sampling_rate:g} Hz), int16 steps of {step}" + origin(lfp_external)
+                f"{self.lfp_sampling_rate:g} Hz), int16 steps of {step}"
+                + origin(lfp_external)
                 + gap_note(lfp_path, self.lfp_sampling_rate),
                 data=signal_iterator(lfp[:STUB_SAMPLES] if stub_test else lfp, kind="lfp"),
                 electrodes=electrodes,

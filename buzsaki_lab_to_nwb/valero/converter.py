@@ -122,7 +122,9 @@ class ValeroNWBConverter(NWBConverter):
                 f" The paper's unit counts come from the {' and '.join(PAPER_UNIT_COUNT_MICE)} sessions and do not "
                 f"include the {mouse} sessions."
             )
-        gap = self.data_interface_objects["Ecephys"].gap_sentence() if "Ecephys" in self.data_interface_objects else None
+        gap = (
+            self.data_interface_objects["Ecephys"].gap_sentence() if "Ecephys" in self.data_interface_objects else None
+        )
         if gap:
             metadata["NWBFile"]["session_description"] += " " + gap
         return metadata
